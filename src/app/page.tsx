@@ -36,6 +36,11 @@ type FieldStatus = {
   success: string | null;
 };
 
+const dateFormatter = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short"
+});
+
 const defaultSettings: MessageSettings = {
   recipient: "",
   template: "",
@@ -68,6 +73,14 @@ function normalizeRecipient(raw: string) {
     return "";
   }
   return trimmed.startsWith("63") ? `+${trimmed}` : `+63${trimmed}`;
+}
+
+function formatLocalDate(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  return dateFormatter.format(date);
 }
 
 export default function Home() {
@@ -454,9 +467,11 @@ export default function Home() {
                       </span>
                     </td>
                     <td className="py-4 pr-6 text-slate-400">
-                      {item.created_at}
+                      {formatLocalDate(item.created_at)}
                     </td>
-                    <td className="py-4 text-slate-400">{item.updated_at}</td>
+                    <td className="py-4 text-slate-400">
+                      {formatLocalDate(item.updated_at)}
+                    </td>
                   </tr>
                 ))}
               </tbody>
