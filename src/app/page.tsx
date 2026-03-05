@@ -364,7 +364,8 @@ export default function Home() {
                     }))
                   }
                 >
-                  <option>MOCEAN</option>
+                  <option value="MOCEAN">MOCEAN</option>
+                  <option value="GSM_MODEM">GSM Modem</option>
                 </select>
                 <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
                   <button
