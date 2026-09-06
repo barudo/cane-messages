@@ -24,3 +24,14 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+.app-container {
+  width: 100%;
+  max-width: 72rem;
+  margin-inline: auto;
+}
+
+.app-container > :not(dialog),
+.app-container > section > * {
+  min-width: 0;
+}

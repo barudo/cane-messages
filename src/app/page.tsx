@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type TextMessage = {
   id: number;
@@ -84,6 +84,11 @@ function formatLocalDate(value: string) {
 }
 
 export default function Home() {
+  const messageDialog = useRef<HTMLDialogElement>(null);
+  const [recipient, setRecipient] = useState("");
+  const [message, setMessage] = useState("");
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [isSending, setIsSending] = useState(false);
   const [settings, setSettings] = useState<MessageSettings>(defaultSettings);
   const [textMessages, setTextMessages] = useState<TextMessage[]>([]);
   const [status, setStatus] = useState<{
@@ -135,6 +140,45 @@ export default function Home() {
       return null;
     }
     return null;
+  };
+
+  const sendMessage = async () => {
+    if (isSending) return;
+    setSendError(null);
+    if (!message.trim()) {
+      setSendError("Enter a message.");
+      return;
+    }
+
+    setIsSending(true);
+    try {
+      const response = await fetch(
+        baseUrl ? `${baseUrl.replace(/\/+$/, "")}/send` : "/cane/send",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            recipient,
+            message,
+          }),
+        },
+      );
+      if (!response.ok) {
+        const apiError = await readErrorMessage(response);
+        throw new Error(apiError || "Failed to send message.");
+      }
+
+      messageDialog.current?.close();
+      setRecipient("");
+      setMessage("");
+      await fetchSettings();
+    } catch (error) {
+      setSendError(
+        error instanceof Error ? error.message : "Failed to send message.",
+      );
+    } finally {
+      setIsSending(false);
+    }
   };
 
   const updateRecipient = async () => {
@@ -255,15 +299,118 @@ export default function Home() {
 
   return (
     <main className="min-h-screen bg-slate-950 text-slate-100">
-      <div className="mx-auto flex max-w-6xl flex-col gap-10 px-6 py-10 lg:px-10">
+      <div className="app-container flex flex-col gap-10 px-6 py-10 lg:px-10">
         <header className="flex flex-col gap-3">
           <p className="text-sm uppercase tracking-[0.3em] text-slate-400">
             Messaging Console
           </p>
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-            Cane Emergency Messages
-          </h1>
+          <div className="flex items-center justify-between gap-4">
+            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+              Cane Emergency Messages
+            </h1>
+            <button
+              className="shrink-0 rounded-xl bg-cyan-400 px-4 py-3 text-sm font-semibold text-slate-950 hover:bg-cyan-300 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-400"
+              type="button"
+              onClick={() => {
+                setSendError(null);
+                messageDialog.current?.showModal();
+              }}
+            >
+              Send Message
+            </button>
+          </div>
         </header>
+
+        <dialog
+          ref={messageDialog}
+          aria-labelledby="send-message-title"
+          onCancel={(event) => {
+            if (isSending) event.preventDefault();
+          }}
+          className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-3xl border border-slate-700 bg-slate-900 p-6 text-slate-100 shadow-2xl backdrop:bg-slate-950/80 sm:p-8"
+        >
+          <div className="flex items-center justify-between gap-4">
+            <h2 id="send-message-title" className="text-xl font-semibold">
+              Send Message
+            </h2>
+            <button
+              type="button"
+              aria-label="Close send message modal"
+              disabled={isSending}
+              className="rounded-lg px-3 py-1 text-2xl text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+              onClick={() => messageDialog.current?.close()}
+            >
+              ×
+            </button>
+          </div>
+          <form
+            className="mt-6 grid gap-5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void sendMessage();
+            }}
+          >
+            <div className="grid gap-2">
+              <label htmlFor="message-recipient" className="text-sm text-slate-200">
+                Recipient
+              </label>
+              <div className="flex h-11 overflow-hidden rounded-xl border border-slate-700/70 bg-slate-950/60 focus-within:border-cyan-400">
+                <span id="recipient-prefix" className="flex items-center border-r border-slate-800/80 bg-slate-900/70 px-3 text-sm text-slate-300">
+                  +63
+                </span>
+                <input
+                  id="message-recipient"
+                  disabled={isSending}
+                  aria-describedby="recipient-prefix"
+                  autoFocus
+                  required
+                  type="tel"
+                  inputMode="numeric"
+                  autoComplete="tel-national"
+                  pattern="9[0-9]{9}"
+                  title="Enter a 10-digit mobile number starting with 9, without +63."
+                  placeholder="9xxxxxxxxx"
+                  className="h-full min-w-0 flex-1 bg-transparent px-4 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none"
+                  value={recipient}
+                  onChange={(event) => setRecipient(event.target.value)}
+                />
+              </div>
+            </div>
+            <div className="grid gap-2">
+              <label htmlFor="outgoing-message" className="text-sm text-slate-200">
+                Message
+              </label>
+              <textarea
+                id="outgoing-message"
+                disabled={isSending}
+                required
+                rows={5}
+                placeholder="Type your message..."
+                className="min-h-[140px] resize-y rounded-xl border border-slate-700/70 bg-slate-950/60 px-4 py-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
+                value={message}
+                onChange={(event) => setMessage(event.target.value)}
+              />
+            </div>
+            {sendError && <p role="alert" className="text-sm text-rose-300">{sendError}</p>}
+            <div className="flex justify-end gap-3">
+              <button
+                type="button"
+                className="rounded-xl border border-slate-700 px-4 py-3 text-sm font-semibold hover:border-cyan-300"
+                disabled={isSending}
+                onClick={() => messageDialog.current?.close()}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSending}
+                className="rounded-xl bg-cyan-400 px-4 py-3 text-sm font-semibold text-slate-950 hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isSending ? "Sending..." : "Send Message"}
+              </button>
+            </div>
+          </form>
+        </dialog>
 
         <section className="grid gap-6 lg:grid-cols-[1.1fr_1fr]">
           <div className="rounded-3xl border border-slate-800/70 bg-slate-900/60 p-6 shadow-[0_0_40px_-20px_rgba(15,23,42,0.9)] backdrop-blur sm:p-8">
